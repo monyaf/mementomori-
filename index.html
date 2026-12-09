@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17152a">
+<title>メメントモリ ダメージ計算シミュレーター</title>
+<style>
+:root{color-scheme:dark;--bg:#11101c;--panel:#1c1a2b;--panel2:#252239;--line:#393550;--text:#f5f2ff;--muted:#b8b2ce;--accent:#c6a7ff;--accent2:#8c6bd6;--good:#83d9b0;--warn:#ffcf8a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#292342 0,#11101c 55%);color:var(--text);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;line-height:1.55}
+header{padding:32px 18px 22px;text-align:center;border-bottom:1px solid var(--line)}header .eyebrow{color:var(--accent);font-size:.78rem;letter-spacing:.16em}h1{font-size:clamp(1.45rem,4vw,2.3rem);margin:8px 0}header p{color:var(--muted);margin:0 auto;max-width:720px}
+main{max-width:1080px;margin:22px auto;padding:0 14px 50px;display:grid;gap:16px}.panel{background:linear-gradient(145deg,var(--panel),#191727);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 10px 30px #0003}
+h2{font-size:1.1rem;margin:0 0 14px;display:flex;align-items:center;gap:9px}h2:before{content:"";width:4px;height:1.1em;border-radius:9px;background:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.field{display:flex;flex-direction:column;gap:5px}.field label{font-size:.84rem;color:var(--muted)}input,select,textarea{width:100%;min-width:0;border:1px solid var(--line);border-radius:9px;background:#12111e;color:var(--text);padding:10px 11px;font:inherit}input:focus,select:focus,textarea:focus{outline:2px solid var(--accent2);border-color:var(--accent)}input[type=checkbox]{width:auto;accent-color:var(--accent2)}.check{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.9rem}
+button{border:0;border-radius:10px;background:linear-gradient(135deg,#bda0ff,#8d6cda);color:#171126;font-weight:750;padding:11px 16px;font:inherit;cursor:pointer}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:active{transform:translateY(1px)}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.note{font-size:.82rem;color:var(--muted);margin:10px 0 0}.warn{color:var(--warn)}.good{color:var(--good)}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}.stat small{display:block;color:var(--muted)}.stat strong{font-size:1.2rem;overflow-wrap:anywhere}
+.enemy-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.enemy{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#171625;border:1px solid var(--line);padding:10px;border-radius:10px}.enemy b{grid-column:1/-1;font-size:.9rem}
+textarea{min-height:120px;resize:vertical}.result{white-space:pre-wrap;background:#12111e;border:1px solid var(--line);padding:13px;border-radius:10px;min-height:70px;font-variant-numeric:tabular-nums}
+footer{text-align:center;color:var(--muted);font-size:.8rem;padding:0 16px 28px}
+@media(max-width:650px){.grid,.grid.three,.stats,.enemy-list{grid-template-columns:1fr}.panel{padding:14px}header{padding-top:25px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">DAMAGE LAB / COMMUNITY TOOL</div>
+  <h1>メメントモリ ダメージ計算シミュレーター</h1>
+  <p>敵防御・属性防御・ランダム対象・敵HP・撃破処理・実測値からの防御定数推定をまとめた検証用ツール</p>
+</header>
+<main>
+<section class="panel">
+<h2>攻撃設定</h2>
+<div class="grid three">
+ <div class="field"><label for="character">キャラプリセット</label><select id="character"><option value="custom">カスタム</option><option value="cordie">コルディ（仮プリセット）</option><option value="florence">フローレンス（仮プリセット）</option></select></div>
+ <div class="field"><label for="atk">攻撃力</label><input id="atk" type="number" min="0" value="1000000"></div>
+ <div class="field"><label for="mult">スキル倍率（%）</label><input id="mult" type="number" min="0" value="570"></div>
+ <div class="field"><label for="hits">攻撃回数</label><input id="hits" type="number" min="1" max="100" value="4"></div>
+ <div class="field"><label for="crit">クリティカル率（%）</label><input id="crit" type="number" min="0" max="100" value="50"></div>
+ <div class="field"><label for="critBonus">クリティカル追加倍率（%）</label><input id="critBonus" type="number" min="0" value="50"></div>
+ <div class="field"><label for="atkBuff">攻撃力バフ（%）</label><input id="atkBuff" type="number" value="0"></div>
+ <div class="field"><label for="dmgBuff">与ダメージ補正（%）</label><input id="dmgBuff" type="number" value="0"></div>
+ <div class="field"><label for="pen">防御貫通（防御値から減算）</label><input id="pen" type="number" min="0" value="0"></div>
+</div>
+<p class="note warn">キャラの倍率・攻撃回数は編集用の仮プリセットです。実際のスキル仕様やゲーム内計算式を保証するものではありません。</p>
+</section>
+
+<section class="panel">
+<h2>敵・防御設定</h2>
+<div class="grid three">
+ <div class="field"><label for="enemyCount">敵の数（1〜10）</label><input id="enemyCount" type="number" min="1" max="10" value="5"></div>
+ <div class="field"><label for="def">敵防御力</label><input id="def" type="number" min="0" value="500000"></div>
+ <div class="field"><label for="typed">物理/魔法防御力</label><input id="typed" type="number" min="0" value="500000"></div>
+ <div class="field"><label for="dc">防御定数 D</label><input id="dc" type="number" min="1" value="1000000"></div>
+ <div class="field"><label for="tdc">属性防御定数 T</label><input id="tdc" type="number" min="1" value="1000000"></div>
+ <div class="field"><label for="runs">試行回数</label><input id="runs" type="number" min="1" max="100000" value="1000"></div>
+</div>
+<div class="actions"><button class="secondary" id="makeEnemies">敵HP欄を更新</button></div>
+<div class="enemy-list" id="enemyList"></div>
+<p class="note">各敵のHPを個別に設定できます。HPが0になった敵は以後のランダム対象から除外し、オーバーキル分はダメージに加算しません。</p>
+</section>
+
+<section class="panel">
+<h2>シミュレーション結果</h2>
+<div class="stats">
+ <div class="stat"><small>平均実ダメージ / 1試行</small><strong id="avg">—</strong></div>
+ <div class="stat"><small>平均撃破数</small><strong id="kills">—</strong></div>
+ <div class="stat"><small>全滅した試行</small><strong id="wins">—</strong></div>
+</div>
+<div class="actions"><button id="simulate">シミュレーション実行</button></div>
+<div class="result" id="simResult">設定を入力して「シミュレーション実行」を押してください。</div>
+</section>
+
+<section class="panel">
+<h2>実測ダメージから防御定数を推定</h2>
+<p class="note">1行につき「防御前ダメージ,敵防御力,属性防御力,実測ダメージ」を入力。複数行を使うと推定が安定しやすくなります。属性防御定数 T は上の設定値を使用します。</p>
+<div class="field"><label for="samples">実測データ（CSV形式）</label><textarea id="samples">1000000,500000,0,500000
+1000000,1000000,0,333333
+1000000,2000000,0,200000</textarea></div>
+<div class="actions"><button id="estimate">防御定数を推定</button><button class="secondary" id="apply">推定値をシミュレーターに反映</button></div>
+<div class="result" id="estimateResult">推定結果はここに表示されます。</div>
+<p class="note warn">推定はこのページ内で採用している簡易式に対する最小誤差の値です。ゲームの公式式を逆算した確定値ではありません。測定条件（バフ、クリティカル、属性、防御低下など）を揃えてください。</p>
+</section>
+
+<section class="panel">
+<h2>計算モデル・注意事項</h2>
+<p>このツールでは検証用の仮モデルとして、次の式を使います。</p>
+<div class="result">防御後ダメージ = 防御前ダメージ × D / (敵防御力 + D) × T / (属性防御力 + T)</div>
+<p class="note">防御貫通は敵防御力・属性防御力からそれぞれ差し引く簡易処理です。実際のゲーム内仕様、スキル固有効果、丸め処理、乱数幅などは完全再現していません。実測値と照らし合わせて調整してください。</p>
+</section>
+</main>
+<footer>ファンメイドの検証用ツールです。公式とは関係ありません。計算はブラウザ内で行われ、入力データは送信されません。</footer>
+<script>
+const $=id=>document.getElementById(id);
+let lastEstimate=null;
+const num=id=>Math.max(0,Number($(id).value)||0);
+const fmt=n=>Math.round(n).toLocaleString('ja-JP');
+function buildEnemies(){
+ const count=Math.min(10,Math.max(1,Math.floor(num('enemyCount'))));
+ $('enemyCount').value=count;
+ const old=[...document.querySelectorAll('.enemy input')].map(x=>x.value);
+ $('enemyList').innerHTML='';
+ for(let i=0;i<count;i++){
+  const div=document.createElement('div');div.className='enemy';
+  const hp=old[i]||'1000000';
+  div.innerHTML=`<b>敵 ${i+1}</b><div class="field"><label>最大HP</label><input type="number" min="0" value="${hp}" class="hp"></div><div class="field"><label>現在HP（初期値）</label><input type="number" min="0" value="${hp}" class="hpCurrent"></div>`;
+  $('enemyList').appendChild(div);
+ }
+}
+$('makeEnemies').addEventListener('click',buildEnemies);
+$('enemyCount').addEventListener('change',buildEnemies);
+$('character').addEventListener('change',()=>{
+ const c=$('character').value;
+ if(c==='cordie'){$('mult').value=570;$('hits').value=4;}
+ else if(c==='florence'){$('mult').value=480;$('hits').value=3;}
+});
+function defenseDamage(raw,def,typed,D,T,pen){
+ const d=Math.max(0,def-pen),t=Math.max(0,typed-pen);
+ return raw*(D/(d+D))*(T/(t+T));
+}
+$('simulate').addEventListener('click',()=>{
+ const atk=num('atk'),mult=num('mult')/100,hits=Math.max(1,Math.floor(num('hits')));
+ const crit=Math.min(100,num('crit'))/100,critBonus=num('critBonus')/100;
+ const atkBuff=num('atkBuff')/100,dmgBuff=num('dmgBuff')/100;
+ const D=Math.max(1,num('dc')),T=Math.max(1,num('tdc')),def=num('def'),typed=num('typed'),pen=num('pen');
+ const hpInputs=[...document.querySelectorAll('.hpCurrent')];
+ if(!hpInputs.length)buildEnemies();
+ const initial=[...document.querySelectorAll('.hpCurrent')].map(x=>Math.max(0,Number(x.value)||0));
+ if(!initial.length||initial.every(x=>x<=0)){$('simResult').textContent='敵HPを1以上に設定してください。';return;}
+ const runs=Math.min(100000,Math.max(1,Math.floor(num('runs'))));
+ const raw=atk*mult*(1+atkBuff)*(1+dmgBuff);
+ let total=0,totalKills=0,wins=0,allDamage=0,killHistogram={};
+ for(let r=0;r<runs;r++){
+  const hp=initial.slice();let dealt=0,killed=0;
+  for(let h=0;h<hits;h++){
+   const alive=hp.map((v,i)=>v>0?i:-1).filter(i=>i>=0);
+   if(!alive.length)break;
+   const target=alive[Math.floor(Math.random()*alive.length)];
+   const isCrit=Math.random()<crit;
+   const hitRaw=raw*(isCrit?1+critBonus:1);
+   const damage=defenseDamage(hitRaw,def,typed,D,T,pen);
+   const actual=Math.min(hp[target],Math.max(0,damage));
+   hp[target]=Math.max(0,hp[target]-actual);
+   dealt+=actual;
+   if(hp[target]<=0)killed++;
+  }
+  total+=dealt;totalKills+=killed;allDamage+=dealt;
+  if(hp.every(v=>v<=0))wins++;
+  killHistogram[killed]=(killHistogram[killed]||0)+1;
+ }
+ $('avg').textContent=fmt(total/runs);
+ $('kills').textContent=(totalKills/runs).toFixed(2);
+ $('wins').textContent=`${fmt(wins)} / ${fmt(runs)}（${(wins/runs*100).toFixed(1)}%）`;
+ $('simResult').textContent=`1試行あたりの平均実ダメージ：${fmt(total/runs)}\n平均撃破数：${(totalKills/runs).toFixed(3)}\n全滅率：${(wins/runs*100).toFixed(2)}%\n試行回数：${fmt(runs)}\n防御前ダメージ（通常ヒット）：${fmt(raw)}\n適用中の防御定数 D：${fmt(D)} / T：${fmt(T)}\n撃破数の内訳：${Object.keys(killHistogram).sort((a,b)=>a-b).map(k=>`${k}体: ${killHistogram[k]}回`).join('、')}`;
+});
+$('estimate').addEventListener('click',()=>{
+ const T=Math.max(1,num('tdc'));
+ const rows=$('samples').value.trim().split(/\n+/).map(line=>line.split(/[,\t]/).map(Number)).filter(a=>a.length>=4&&a.slice(0,4).every(v=>Number.isFinite(v)&&v>=0)&&a[0]>0&&a[3]>0);
+ if(rows.length<2){$('estimateResult').textContent='有効なデータを2行以上入力してください。';lastEstimate=null;return;}
+ const loss=D=>{
+  let s=0;
+  for(const [raw,def,typed,actual] of rows){
+   const pred=defenseDamage(raw,def,typed,D,T,0);
+   const rel=(pred-actual)/actual;s+=rel*rel;
+  }
+  return s/rows.length;
+ };
+ // Logarithmic scan, then refine around the best point.
+ let bestD=1,best=Infinity;
+ const lo=1,hi=1e12,steps=50000;
+ for(let i=0;i<=steps;i++){
+  const d=Math.exp(Math.log(lo)+(Math.log(hi)-Math.log(lo))*i/steps);
+  const e=loss(d);if(e<best){best=e;bestD=d;}
+ }
+ let left=bestD/1.01,right=bestD*1.01;
+ for(let i=0;i<100;i++){
+  const m1=left+(right-left)/3,m2=right-(right-left)/3;
+  if(loss(m1)<loss(m2))right=m2;else left=m1;
+ }
+ bestD=(left+right)/2;best=loss(bestD);
+ lastEstimate=bestD;
+ $('estimateResult').textContent=`推定防御定数 D：${fmt(bestD)}\n相対RMSE：約${(Math.sqrt(best)*100).toFixed(3)}%\n使用データ：${rows.length}件\n属性防御定数 T：${fmt(T)}（固定）\n「推定値をシミュレーターに反映」を押すと D に設定します。`;
+});
+$('apply').addEventListener('click',()=>{
+ if(!lastEstimate){$('estimateResult').textContent+='\\n先に推定を実行してください。';return;}
+ $('dc').value=Math.round(lastEstimate);
+ $('estimateResult').textContent+=`\\n反映しました。現在の D：${fmt(lastEstimate)}`;
+});
+buildEnemies();
+</script>
+</body>
+</html>
